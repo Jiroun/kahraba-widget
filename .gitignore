@@ -5,3 +5,4 @@ test/out/
 *.jks
 *.keystore
 signing.properties
+!apk/*.apk

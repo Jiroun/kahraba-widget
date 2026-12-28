@@ -25,7 +25,7 @@ An Android home screen widget that guesses when the power will come and go, lear
 
 ## Download
 
-Get the APK from **Releases**. Android 8 or later. As it is not from a store, Android asks you to allow the install.
+**[Download kahraba-widget.apk](https://github.com/Jiroun/kahraba-widget/raw/main/apk/kahraba-widget.apk)** (version 1.10). Android 8 or later. As it is not from a store, Android asks you to allow the install.
 
 ## Limits
 
