@@ -12,7 +12,7 @@ import java.util.List;
  */
 final class Predictor {
     static final long MIN = 60000L, HOUR = 60 * MIN, DAY = 24 * HOUR, GAP = 36 * HOUR; // a longer stretch is a pause in the log
-    static final long LONG = 12 * HOUR; // so is one over this, until 2 of the last 5 of its kind were
+    static final long LONG = 12 * HOUR; // so is one over this, until 2 of the last 5 of its kind were. Both are measured from the last "still" on
     static final int CYCLE = 0, CLOCK = 1, MANUAL = 2, HOURS = 3;
 
     /**
@@ -24,8 +24,9 @@ final class Predictor {
 
     static final class Event {
         final long t, since; final boolean on; final int kind;
+        long sure; // the last time that a STILL mark confirmed this stretch, else t. Set by changes()
         Event(long t, boolean on) { this(t, on, CHANGE, t); }
-        Event(long t, boolean on, int kind, long since) { this.t = t; this.on = on; this.kind = kind; this.since = since; }
+        Event(long t, boolean on, int kind, long since) { this.t = t; this.on = on; this.kind = kind; this.since = since; sure = t; }
     }
     static final class Span { final long from, to; final boolean on; Span(long from, long to, boolean on) { this.from = from; this.to = to; this.on = on; } }
 
@@ -54,19 +55,26 @@ final class Predictor {
         return n % 2 == 1 ? s.get(n / 2) : (s.get(n / 2 - 1) + s.get(n / 2)) / 2;
     }
 
-    /** The log without the STILL marks. All the learning works on this. */
-    static List<Event> changes(List<Event> ev) { List<Event> out = new ArrayList<>(); for (Event e : ev) if (e.kind != STILL) out.add(e); return out; }
+    /** The log without the STILL marks, each of which confirms the stretch that it stands in. All the learning works on this. */
+    static List<Event> changes(List<Event> ev) {
+        List<Event> out = new ArrayList<>(); Event a = null;
+        for (Event e : ev) if (e.kind != STILL) { a = new Event(e.t, e.on, e.kind, e.since); out.add(a); } else if (a != null && a.kind != HOLE && a.on == e.on) a.sure = e.t;
+        return out;
+    }
 
-    private static boolean whole(Event a, Event b) { return a.kind == CHANGE && b.kind == CHANGE && a.on != b.on && b.t - a.t < GAP; }
+    /** How long nobody said a word before the change b: only this part can hide forgotten taps. */
+    private static long silent(Event a, Event b) { return b.t - a.sure; }
+
+    private static boolean whole(Event a, Event b) { return a.kind == CHANGE && b.kind == CHANGE && a.on != b.on && silent(a, b) < GAP; }
 
     /** The longest stretch of this state that is believed among the first n events: 12 hours, or more once such long ones come again. */
     private static long limit(List<Event> ev, int n, boolean on) {
         int seen = 0, over = 0;
-        for (int i = n - 2; i >= 0 && seen < 5; i--) if (ev.get(i).on == on && whole(ev.get(i), ev.get(i + 1))) { seen++; if (ev.get(i + 1).t - ev.get(i).t > LONG) over++; }
+        for (int i = n - 2; i >= 0 && seen < 5; i--) if (ev.get(i).on == on && whole(ev.get(i), ev.get(i + 1))) { seen++; if (silent(ev.get(i), ev.get(i + 1)) > LONG) over++; }
         return over >= 2 ? GAP : LONG;
     }
 
-    private static boolean fits(List<Event> ev, int i, long limit) { return whole(ev.get(i), ev.get(i + 1)) && ev.get(i + 1).t - ev.get(i).t <= limit; }
+    private static boolean fits(List<Event> ev, int i, long limit) { return whole(ev.get(i), ev.get(i + 1)) && silent(ev.get(i), ev.get(i + 1)) <= limit; }
 
     /** The usual length of a state: the median of its last 5 whole stretches among the first n events. */
     static long usual(List<Event> ev, int n, boolean on) {
@@ -150,11 +158,12 @@ final class Predictor {
         return n >= 4 && x < 0.85 * y;
     }
 
-    /** The end of a stretch that was seen to last until seen, past its usual end: what longer ones of the past did, else a little more. */
+    /** The end of a stretch that was seen to last until seen, past its usual end: what longer ones of the past did,
+     * else as long again as it is over, from half an hour to 3 hours. So the questions come further and further apart. */
     private long overrun(List<Event> ev, int n, long start, long seen, boolean on, long usualEnd) {
         List<Long> longer = new ArrayList<>();
         for (int i = n - 2; i >= 0 && longer.size() < 5; i--) if (ev.get(i).on == on && whole(ev.get(i), ev.get(i + 1)) && ev.get(i + 1).t - ev.get(i).t > seen - start + 5 * MIN) longer.add(ev.get(i + 1).t - ev.get(i).t);
-        return longer.isEmpty() ? seen + Math.max(30 * MIN, (usualEnd - start) / 6) : start + median(longer);
+        return longer.isEmpty() ? seen + Math.max(30 * MIN, Math.min(3 * HOUR, Math.max((usualEnd - start) / 6, seen - usualEnd))) : start + median(longer);
     }
 
     Forecast forecast(List<Event> log, long now) {
@@ -203,7 +212,8 @@ final class Predictor {
             Forecast f = forecast(ev, now);
             if (now - last.t < 20 * MIN || !f.assumed && !f.stale) return SAME;
         } else if (last != null && last.kind == CHANGE && now - last.t < 3 * MIN) {
-            ev.remove(last); trim(ev); ch = changes(ev);
+            for (int i = ev.size() - 1; i >= 0; i--) if (ev.get(i).t == last.t && ev.get(i).kind == CHANGE) { ev.remove(i); break; }
+            trim(ev); ch = changes(ev);
             if (!ch.isEmpty() && ch.get(ch.size() - 1).on == on) return CORRECTED;
         }
         put(ev, new Event(now, on));
@@ -231,7 +241,7 @@ final class Predictor {
     static void insert(List<Event> ev, long t, boolean on) { insert(ev, new Event(t, on)); }
 
     static void insert(List<Event> ev, Event e) {
-        long t = e.t; fill(ev, t);
+        long t = e.t; if (e.kind == CHANGE) fill(ev, t);
         for (int i = ev.size() - 1; i >= 0; i--) if (Math.abs(ev.get(i).t - t) < MIN) ev.remove(i);
         int i = 0; while (i < ev.size() && ev.get(i).t < t) i++;
         ev.add(i, e);

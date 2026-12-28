@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.12 (2026-12-28)
+
+<div dir="rtl">
+
+- **الفترة الطويلة اللي أكدتها بـ "لسا" بيتعلّم منها من أول مرة.** قبل، أي وصل أو قطع أطول من 12 ساعة كان ينحسب كبسة منسية حتى لو أكدته. هلأ الحد بينحسب من آخر مرة أكدت فيها.
+- **أسئلة أقل.** لما تطوّل الفترة عن المعتاد، بيباعد بين الأسئلة: من نص ساعة لحد 3 ساعات. بتجربة وصل 14 ساعة نزلوا من 24 سؤال لـ 7.
+- التأكيدات المهمة صارت تنبعت مع مشاركة البيانات. هالبيانات بدها نسخة 1.12 أو أحدث عند اللي بيستوردها.
+- 7 اختبارات جديدة.
+
+</div>
+
+- **A long stretch that you confirmed with "still" is learned at once.** Before, any stretch over 12 hours counted as a forgotten tap, even a confirmed one. The limit now runs from your last confirmation.
+- **Fewer questions.** When a stretch outlasts the usual, the questions come further apart, from half an hour up to 3 hours. In a test with 14 hours of supply they fell from 24 to 7.
+- Confirmations that matter now go along when a log is shared. Such a log needs version 1.12 or later to import.
+- 7 new tests.
+
 ## 1.11 (2026-12-28)
 
 <div dir="rtl">

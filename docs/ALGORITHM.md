@@ -6,7 +6,7 @@
 
 ## 1. البيانات
 
-كل كبسة بتسجّل **تغيير**: وقت وحالة. الفترة بين تغييرين متعاكسين هي **مدة** وصل أو قطع، ومنها بيتعلّم. الفترات الأطول من 12 ساعة ما بتنحسب، لأنها غالباً نسيان. بس إذا تكررت مرتين من آخر 5 فترات من نفس النوع، بيعتبرها الوضع الجديد وبيتعلّم منها (لحد 36 ساعة). هيك بيتأقلم إذا الكهربا تحسنت أو ساءت.
+كل كبسة بتسجّل **تغيير**: وقت وحالة. الفترة بين تغييرين متعاكسين هي **مدة** وصل أو قطع، ومنها بيتعلّم. الفترات الأطول من 12 ساعة ما بتنحسب، لأنها غالباً نسيان. بس إذا تكررت مرتين من آخر 5 فترات من نفس النوع، بيعتبرها الوضع الجديد وبيتعلّم منها (لحد 36 ساعة). هيك بيتأقلم إذا الكهربا تحسنت أو ساءت. وإذا أكدت الفترة بـ **لسا**، الـ 12 ساعة بتنحسب من آخر تأكيد، فالطويلة المؤكدة بيتعلّم منها فوراً.
 
 إذا حذفت تسجيل من النص، بيضل مكانه **فراغ**، وما بيتعلّم شي من الفترة اللي حواليه.
 
@@ -40,7 +40,7 @@ w = (0.01 + exp(−h² / (2 · 2.5²))) · 0.5^(age / 4 days)
 
 - أول شي بيقول "كان المفروض تنقطع".
 - بعد مهلة (20 دقيقة على الأقل، وساعة على الأكتر حسب هامش الخطأ) بيفترض إنه صار، وبيكتب "غالباً".
-- جوابك **لأ، لسا** بيمدد الفترة الحالية. التوقع الجديد بيجي من الفترات السابقة اللي كانت أطول من هيك.
+- جوابك **لأ، لسا** بيمدد الفترة الحالية. التوقع الجديد بيجي من الفترات السابقة اللي كانت أطول من هيك. إذا ما في أطول منها، بيزيد قد ما هي متأخرة أصلاً (من نص ساعة لـ 3 ساعات)، فالأسئلة بتتباعد.
 - جوابك **إي، صح** بيأكد الحالة، بس ما بيخترع وقت، وما بيتعلّم منه مدة.
 
 ## 5. وأنت نايم
@@ -73,7 +73,7 @@ w = (0.01 + exp(−h² / (2 · 2.5²))) · 0.5^(age / 4 days)
 
 All of it is in one file, [`Predictor.java`](../src/dev/aladdin/kahraba/Predictor.java). There is no AI and no server, only simple statistics on the phone.
 
-**Data.** Each tap logs a *change*: a time and a state. The stretch between two opposite changes is a length of supply or of a cut, and that is what it learns from. Stretches over 12 hours are left out as forgotten taps, unless 2 of the last 5 of the same kind were that long: then they are the new normal and are learned from, up to 36 hours. So it adapts if supply gets better or worse. An entry deleted from the middle leaves a hole, and nothing is learned from the stretch around it.
+**Data.** Each tap logs a *change*: a time and a state. The stretch between two opposite changes is a length of supply or of a cut, and that is what it learns from. Stretches over 12 hours are left out as forgotten taps, unless 2 of the last 5 of the same kind were that long: then they are the new normal and are learned from, up to 36 hours. So it adapts if supply gets better or worse. If you confirm a stretch with "still", the 12 hours run from the last confirmation, so a confirmed long stretch is learned at once. An entry deleted from the middle leaves a hole, and nothing is learned from the stretch around it.
 
 **Three ways to guess**
 
@@ -87,7 +87,7 @@ HOURS takes a weighted median of past lengths, with the weight in the formula ab
 
 **Which one is used.** All three are tested on your last 16 changes. Each change is hidden and guessed only from what came before it. Another way replaces HOURS if its mean error is at least 15% lower on 4 or more changes. The median of these errors is the margin that the widget shows.
 
-**When a change is overdue.** First it says that the change was due. After a grace time of 20 to 60 minutes it assumes the change and marks the state as "probably". Answering "no, still off" extends the current stretch, and the new guess comes from past stretches that lasted longer than this one. Answering "yes" confirms the state, but makes up no time and teaches no length.
+**When a change is overdue.** First it says that the change was due. After a grace time of 20 to 60 minutes it assumes the change and marks the state as "probably". Answering "no, still off" extends the current stretch, and the new guess comes from past stretches that lasted longer than this one. With none, it adds as much again as the stretch is already late, from half an hour to 3 hours, so the questions come further and further apart. Answering "yes" confirms the state, but makes up no time and teaches no length.
 
 **Night watch.** Losing the charger is a cut, and getting it back is a return. Flickers under 90 seconds are dropped. A change while the phone was unlocked is marked as unsure, as a hand may have moved the cable. The **always-on watch** is for a phone that stays on its charger: it logs at once and does not ask. If the phone was off when the power changed, only the state is logged, with no made-up time.
 

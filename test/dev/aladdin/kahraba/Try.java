@@ -12,6 +12,15 @@ public class Try {
  static List<Predictor.Event> night(int days,int noise,long seed){Random r=new Random(seed);List<Predictor.Event> e=new ArrayList<>();long t=T0;boolean s=true;while(t<T0+days*D){e.add(new Predictor.Event(t,s));double h=((t+3*H)%D)/(double)H;boolean n=h>=21.5||h<5;double len=s?(n?5:2.5):(n?2:4.5);t+=(long)(len*H)+(long)(r.nextGaussian()*noise*M);s=!s;}return e;}
  static void check(String n,boolean ok){System.out.println((ok?"ok   ":"FAIL ")+n);if(!ok)System.exitValue=1;}
  static class System{static int exitValue=0;static java.io.PrintStream out=java.lang.System.out;}
+ /** Power that stays on for 14 hours, while the person says so. */
+ static void confirmed() {long z=T0-6*H; int[][] log={{8,0,1},{10,30,0},{15,0,1},{17,30,0},{22,0,1},{24,30,0},{29,0,1}}; List<Predictor.Event> l=new ArrayList<>(); for(int[] x:log)l.add(new Predictor.Event(z+x[0]*H+x[1]*M,x[2]==1)); long s=z+29*H; Predictor P=new Predictor(0,0,false);
+   List<Predictor.Event> quiet=new ArrayList<>(l), once=new ArrayList<>(l); P.tap(quiet,s+14*H,false); int asked=0; long lastAsk=0, widest=0; boolean always=true;
+   for(long t=s;t<s+14*H;t+=5*M){Predictor.Forecast f=P.forecast(l,t); if(Predictor.asks(f)){P.answer(l,t,false); if(lastAsk>0)widest=Math.max(widest,t-lastAsk); lastAsk=t; asked++; if(asked==1)P.answer(once,t,false); f=P.forecast(l,t); always&=f.on&&!f.assumed;}}
+   System.out.println("     14 h of supply: asked "+asked+" times, up to "+widest/M+" min apart"); check("still: on all the time while it is confirmed",always); check("still: asked less and less",asked<=9&&widest>=2*H);
+   P.tap(l,s+14*H,false); List<Predictor.Event> c=Predictor.changes(l), qc=Predictor.changes(quiet); int n=c.size(); check("still: a confirmed 14 h is learned at once",Predictor.usual(c.subList(n-2,n),2,true)==14*H); check("still: with no word it is not",Predictor.usual(qc.subList(qc.size()-2,qc.size()),2,true)<0);
+   P.tap(once,s+20*H,false); List<Predictor.Event> oc=Predictor.changes(once); check("still: 1 word at the start does not vouch for 17 silent hours",Predictor.usual(oc.subList(oc.size()-2,oc.size()),2,true)<0);
+   Share.Data d1=new Share.Data(); d1.events=l; String code1=Share.write(d1); List<Predictor.Event> got=Predictor.changes(Share.read(code1,s+15*H).events); check("still: goes along when shared",code1.startsWith("KAHRABA3")&&Predictor.usual(got.subList(got.size()-2,got.size()),2,true)==14*H);
+   List<Predictor.Event> u=new ArrayList<>(l); P.tap(u,s+14*H+M,true); check("still: a wrong tap is still taken back",Predictor.changes(u).size()==n-1&&P.forecast(u,s+14*H+M).on);}
  public static void main(String[] a) throws Exception {
   TimeZone.setDefault(TimeZone.getTimeZone("Asia/Damascus")); Calendar c=Calendar.getInstance();c.set(2026,11,20,6,0,0);c.set(Calendar.MILLISECOND,0);T0=c.getTimeInMillis();
   report("2 on 6 off, 10 min noise",cycle(7,2,6,10,0,1),4); report("3 on 3 off, 20 min noise",cycle(7,3,3,20,0,2),4); report("2 on 6 off, 15% taps missed",cycle(10,2,6,10,.15,3),6);
@@ -32,6 +41,7 @@ public class Try {
    for(int i=0;i<5;i++){q+=3*H;g.add(new Predictor.Event(q,false));q+=4*H;g.add(new Predictor.Event(q,true));} check("limit: back to 12 h when they stop",Predictor.usual(g,g.size(),true)==3*H);
    List<Predictor.Event> w=new ArrayList<>(l); Night.Entry e1=new Night.Entry(z+20*H,true,false); Night.log(w,e1,true,true); check("always: logged at once",w.size()==7&&w.get(6).on&&w.get(6).kind==Predictor.CHANGE); Night.log(w,e1,false,true); check("always: a flicker is taken back",w.size()==6);
    Night.log(w,e1,true,false); check("always: after a restart only the state is known",w.get(6).kind==Predictor.SEEN); List<Predictor.Event> v=new ArrayList<>(l); Predictor.insert(v,z+20*H-5*M,true); Night.log(v,e1,true,true); check("always: not twice after a tap",v.size()==7);}
+  confirmed();
   Predictor p=new Predictor(0,0,false); List<Predictor.Event> e=new ArrayList<>(); long n=T0;
   check("empty log",!p.forecast(e,n).known); p.tap(e,n,true); check("1 log, nothing learned",p.forecast(e,n+H).next<0);
   check("same button again is ignored",p.tap(e,n+H,true)==Predictor.SAME&&e.size()==1);

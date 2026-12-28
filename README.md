@@ -28,7 +28,7 @@
 
 ## التنزيل
 
-**[نزّل kahraba-widget.apk](https://github.com/Jiroun/kahraba-widget/raw/main/apk/kahraba-widget.apk)** (نسخة 1.11). بيشتغل على أندرويد 8 وفوق. لأنه مو من المتجر، أندرويد رح يطلب منك تسمح بالتثبيت من مصدر غير معروف.
+**[نزّل kahraba-widget.apk](https://github.com/Jiroun/kahraba-widget/raw/main/apk/kahraba-widget.apk)** (نسخة 1.12). بيشتغل على أندرويد 8 وفوق. لأنه مو من المتجر، أندرويد رح يطلب منك تسمح بالتثبيت من مصدر غير معروف.
 
 ## شو لازم تعرف
 
