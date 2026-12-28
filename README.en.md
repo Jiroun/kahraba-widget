@@ -19,13 +19,14 @@ An Android home screen widget that guesses when the power will come and go, lear
 - Tells nights from days
 - When a guess is wrong, answer it on the widget and it corrects itself
 - Night watch: a phone on its charger logs cuts and returns while you sleep
+- Always-on watch, for a spare phone that stays on its charger
 - Share a log with neighbors on the same line, as text or as a file
 - Transparency, font, text size and colors
 - **Offline:** the app does not even ask for the internet permission. The log stays on the phone.
 
 ## Download
 
-**[Download kahraba-widget.apk](https://github.com/Jiroun/kahraba-widget/raw/main/apk/kahraba-widget.apk)** (version 1.10). Android 8 or later. As it is not from a store, Android asks you to allow the install.
+**[Download kahraba-widget.apk](https://github.com/Jiroun/kahraba-widget/raw/main/apk/kahraba-widget.apk)** (version 1.11). Android 8 or later. As it is not from a store, Android asks you to allow the install.
 
 ## Limits
 

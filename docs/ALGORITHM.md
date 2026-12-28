@@ -6,7 +6,9 @@
 
 ## 1. البيانات
 
-كل كبسة بتسجّل **تغيير**: وقت وحالة. الفترة بين تغييرين متعاكسين هي **مدة** وصل أو قطع، ومنها بيتعلّم. الفترات الأطول من 36 ساعة ما بتنحسب، لأنها غالباً نسيان.
+كل كبسة بتسجّل **تغيير**: وقت وحالة. الفترة بين تغييرين متعاكسين هي **مدة** وصل أو قطع، ومنها بيتعلّم. الفترات الأطول من 12 ساعة ما بتنحسب، لأنها غالباً نسيان. بس إذا تكررت مرتين من آخر 5 فترات من نفس النوع، بيعتبرها الوضع الجديد وبيتعلّم منها (لحد 36 ساعة). هيك بيتأقلم إذا الكهربا تحسنت أو ساءت.
+
+إذا حذفت تسجيل من النص، بيضل مكانه **فراغ**، وما بيتعلّم شي من الفترة اللي حواليه.
 
 ## 2. ثلاث طرق للتوقع
 
@@ -45,6 +47,8 @@ w = (0.01 + exp(−h² / (2 · 2.5²))) · 0.5^(age / 4 days)
 
 انقطاع الشاحن هو انقطاع كهربا، ورجوعه رجوعها. الرفّات الأقصر من 90 ثانية بتنشال، والتغيير اللي صار والموبايل مفتوح بيتعلّم عليه "غير مؤكد"، لأنه ممكن أنت حركت السلك.
 
+**المراقبة الدائمة** لموبايل بيضل على الشاحن: بتسجّل فوراً بدون سؤال. إذا كان الموبايل مطفي وقت التغيير، بيتسجّل الوضع بس، بدون وقت مخترع.
+
 ## النتائج على بيانات مصطنعة
 
 هدول من `./test.sh`، على سجلات مولّدة بعشوائية معروفة، **مو قياس على شبكة حقيقية**:
@@ -69,7 +73,7 @@ w = (0.01 + exp(−h² / (2 · 2.5²))) · 0.5^(age / 4 days)
 
 All of it is in one file, [`Predictor.java`](../src/dev/aladdin/kahraba/Predictor.java). There is no AI and no server, only simple statistics on the phone.
 
-**Data.** Each tap logs a *change*: a time and a state. The stretch between two opposite changes is a length of supply or of a cut, and that is what it learns from. Stretches over 36 hours are left out as gaps in the log.
+**Data.** Each tap logs a *change*: a time and a state. The stretch between two opposite changes is a length of supply or of a cut, and that is what it learns from. Stretches over 12 hours are left out as forgotten taps, unless 2 of the last 5 of the same kind were that long: then they are the new normal and are learned from, up to 36 hours. So it adapts if supply gets better or worse. An entry deleted from the middle leaves a hole, and nothing is learned from the stretch around it.
 
 **Three ways to guess**
 
@@ -85,6 +89,6 @@ HOURS takes a weighted median of past lengths, with the weight in the formula ab
 
 **When a change is overdue.** First it says that the change was due. After a grace time of 20 to 60 minutes it assumes the change and marks the state as "probably". Answering "no, still off" extends the current stretch, and the new guess comes from past stretches that lasted longer than this one. Answering "yes" confirms the state, but makes up no time and teaches no length.
 
-**Night watch.** Losing the charger is a cut, and getting it back is a return. Flickers under 90 seconds are dropped. A change while the phone was unlocked is marked as unsure, as a hand may have moved the cable.
+**Night watch.** Losing the charger is a cut, and getting it back is a return. Flickers under 90 seconds are dropped. A change while the phone was unlocked is marked as unsure, as a hand may have moved the cable. The **always-on watch** is for a phone that stays on its charger: it logs at once and does not ask. If the phone was off when the power changed, only the state is logged, with no made-up time.
 
 **Results.** The table above comes from `./test.sh` on generated logs with known randomness. It is **not** a measurement on a real grid. In order: 2 on 6 off with 10 min of noise, 3 on 3 off with 20 min, 15% of taps missed, uneven fixed hours, longer nights on day 2, longer nights on days 3 to 10, and the same with 45 min of noise. The error cannot fall much below the grid's own irregularity.

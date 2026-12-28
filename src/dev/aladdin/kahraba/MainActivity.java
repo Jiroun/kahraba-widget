@@ -48,7 +48,7 @@ import java.util.Locale;
 /** The log, the schedule and the look, with a live preview. */
 public final class MainActivity extends Activity {
     private static final int INK = 0xFF1B1D22, SOFT = 0xFF50545E, ON = 0xFF8F5A00, OFF = 0xFF3F5B7D;
-    private LinearLayout list, log; private ImageView preview; private TextView learned; private Button undo; private EditText name; private Button watch; private TextView watching; private boolean asking; private LinearLayout ask; private Button yes, no;
+    private LinearLayout list, log; private ImageView preview; private TextView learned; private Button undo; private EditText name; private Button watch, always; private TextView watching; private boolean asking; private LinearLayout ask; private Button yes, no;
 
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
     private SharedPreferences prefs() { return Store.prefs(this); }
@@ -73,8 +73,10 @@ public final class MainActivity extends Activity {
 
         label("وأنا نايم", 17, true, 24);
         label("اشبك الموبايل على الشاحن بفيش كهربا عادي، مو فيش البطارية أو الأمبير، وشغّل المراقبة قبل ما تنام. الانقطاع الأقصر من دقيقة ونص ما بينحسب.", 14, false, 2);
-        watch = make("", INK, new View.OnClickListener() { @Override public void onClick(View v) { if (WatchService.active(MainActivity.this)) wake(); else sleep(); } }); add(watch, 10);
+        watch = make("", INK, new View.OnClickListener() { @Override public void onClick(View v) { if (WatchService.active(MainActivity.this)) wake(); else sleep(false); } }); add(watch, 10);
         watching = label("", 14, false, 6);
+        label("عندك موبايل بيضل دايماً على الشاحن؟ شغّل عليه المراقبة الدائمة: بتسجّل كل قطع ووصل فوراً، بدون سؤال. لا تشغّلها على موبايل بتفصله وبتشبكه أنت، لأن كل فصلة بتنحسب انقطاع.", 14, false, 14);
+        always = make("", INK, new View.OnClickListener() { @Override public void onClick(View v) { if (WatchService.active(MainActivity.this)) wake(); else sleep(true); } }); add(always, 10);
         button("السماح بالعمل بالخلفية", OFF, 6, new View.OnClickListener() { @Override public void onClick(View v) { battery(); } });
 
         label("نسيت تسجّل؟ أضف بوقت سابق", 17, true, 24);
@@ -124,19 +126,20 @@ public final class MainActivity extends Activity {
 
     // The watch by the charger.
 
-    private void sleep() {
+    /** fixed: a phone that stays on its charger. All goes straight into the log. */
+    private void sleep(final boolean fixed) {
         if (!WatchService.plugged(this)) {
             new AlertDialog.Builder(this).setMessage("الموبايل مو عم يشحن هلأ. إذا الكهربا مقطوعة والشاحن مشبوك بالفيش، كمّل. وإذا الشاحن مو مشبوك، اشبكه أول.").setNegativeButton("إلغاء", null)
-                    .setPositiveButton("كمّل", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) { watchNow(); } }).show();
-        } else watchNow();
+                    .setPositiveButton("كمّل", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) { watchNow(fixed); } }).show();
+        } else watchNow(fixed);
     }
 
-    private void watchNow() {
+    private void watchNow(boolean fixed) {
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 9);
-        WatchService.begin(this); changed(true);
+        WatchService.begin(this, fixed); changed(true);
     }
 
-    private void wake() { WatchService.end(this); review(); changed(true); }
+    private void wake() { WatchService.end(this); if (prefs().getBoolean("always", false)) { prefs().edit().putBoolean("always", false).putString("night", "").commit(); say("وقفت المراقبة الدائمة، وكل شي مسجّل"); } else review(); changed(true); }
 
     /** Nothing goes into the log before the person has looked at it. */
     private void review() {
@@ -239,6 +242,7 @@ public final class MainActivity extends Activity {
         ask.setVisibility(Predictor.asks(f) ? View.VISIBLE : View.GONE); yes.setVisibility(f.assumed ? View.VISIBLE : View.GONE); no.setText(Words.no(f));
         learned.setText(on > 0 && off > 0 ? usual(ch, on, off) + (f.method == Predictor.CLOCK ? "\nخطك ماشي على ساعات ثابتة باليوم." : "") : "بيبدأ التعلّم بعد أول دورة كاملة: وصل وقطع ووصل. وبيتحسن بعد يومين أو تلاتة.");
         boolean on1 = WatchService.active(this); int seen = Night.read(prefs().getString("night", "")).size();
+        boolean fix = prefs().getBoolean("always", false); watch.setVisibility(on1 && fix ? View.GONE : View.VISIBLE); always.setVisibility(on1 && !fix ? View.GONE : View.VISIBLE); always.setText(on1 ? "إيقاف المراقبة الدائمة" : "مراقبة دائمة، بدون سؤال");
         watch.setText(on1 ? "صحيت، فرجيني شو صار" : "رح نام، راقب الكهربا");
         watching.setText(on1 ? "المراقبة شغالة من " + Words.clock(prefs().getLong("watch_from", 0), Store.look(this).h24) + ". عدد التغييرات: " + seen : "المراقبة واقفة.");
         undo.setVisibility(prefs().contains("before_log") ? View.VISIBLE : View.GONE);
@@ -246,7 +250,7 @@ public final class MainActivity extends Activity {
         if (n == 0) { TextView t = text("ما في تسجيلات بعد", 15, SOFT); log.addView(t); }
         SimpleDateFormat day = new SimpleDateFormat("d/M", Locale.US); boolean h24 = Store.look(this).h24;
         for (int i = n - 1; i >= 0 && i >= n - 20; i--) {
-            final Predictor.Event e = ev.get(i); LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); final String words = Words.entry(e) + "  " + Words.clock(e.t, h24) + "  " + day.format(new Date(e.t));
+            final Predictor.Event e = ev.get(i); if (e.kind == Predictor.HOLE) continue; LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); final String words = Words.entry(e) + "  " + Words.clock(e.t, h24) + "  " + day.format(new Date(e.t));
             TextView line = text(words, 16, e.on ? ON : OFF);
             if (e.kind != Predictor.STILL) { line.setMinHeight(dp(48)); line.setGravity(Gravity.CENTER_VERTICAL); line.setContentDescription(words + "، تعديل الوقت"); line.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { retime(e); } }); }
             row.addView(line, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -278,7 +282,7 @@ public final class MainActivity extends Activity {
 
     private void remove(final Predictor.Event e, String words) {
         new AlertDialog.Builder(this).setMessage("حذف هالتسجيل؟\n" + words).setNegativeButton("إلغاء", null).setPositiveButton("حذف", new DialogInterface.OnClickListener() {
-            @Override public void onClick(DialogInterface d, int w) { List<Predictor.Event> ev = Store.events(MainActivity.this); for (int i = ev.size() - 1; i >= 0; i--) if (ev.get(i).t == e.t) ev.remove(i); Store.save(MainActivity.this, ev); changed(true); }
+            @Override public void onClick(DialogInterface d, int w) { List<Predictor.Event> ev = Store.events(MainActivity.this); Predictor.delete(ev, e.t); Store.save(MainActivity.this, ev); changed(true); }
         }).show();
     }
 

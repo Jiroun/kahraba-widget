@@ -23,6 +23,18 @@ final class Night {
         return e;
     }
 
+    /**
+     * Puts an entry straight into the log, for a phone that stays on its charger. fresh: new, else a flicker that is taken back.
+     * timed: seen to change. If not (the phone was off), only the state is known, and no length is learned from it.
+     */
+    static void log(List<Predictor.Event> ev, Entry e, boolean fresh, boolean timed) {
+        if (!fresh) { for (int i = ev.size() - 1; i >= 0; i--) if (ev.get(i).t == e.t) ev.remove(i); return; }
+        for (Predictor.Event x : ev) if (x.kind == Predictor.CHANGE && x.on == e.on && Math.abs(x.t - e.t) < 30 * Predictor.MIN && last(ev).on == e.on) return; // the person was first
+        Predictor.insert(ev, new Predictor.Event(e.t, e.on, timed ? Predictor.CHANGE : Predictor.SEEN, e.t));
+    }
+
+    private static Predictor.Event last(List<Predictor.Event> ev) { return ev.get(ev.size() - 1); }
+
     static String save(List<Entry> l) { StringBuilder b = new StringBuilder(); for (Entry e : l) b.append(e.t).append(e.on ? ",1" : ",0").append(e.doubt ? ",1;" : ",0;"); return b.toString(); }
 
     static List<Entry> read(String s) {

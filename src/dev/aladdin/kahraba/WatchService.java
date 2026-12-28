@@ -22,8 +22,8 @@ public final class WatchService extends Service {
     static boolean plugged(Context c) { Intent i = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)); return i != null && i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0; }
     static boolean active(Context c) { return Store.prefs(c).getBoolean("watch", false); }
 
-    static void begin(Context c) {
-        Store.prefs(c).edit().putBoolean("watch", true).putLong("watch_from", System.currentTimeMillis()).putBoolean("watch_base", plugged(c)).putString("night", "").commit();
+    static void begin(Context c, boolean fixed) {
+        Store.prefs(c).edit().putBoolean("watch", true).putBoolean("always", fixed).putLong("watch_from", System.currentTimeMillis()).putBoolean("watch_base", plugged(c)).putString("night", "").commit();
         start(c);
     }
 
@@ -42,7 +42,7 @@ public final class WatchService extends Service {
         receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
                 boolean used = !((KeyguardManager) getSystemService(KEYGUARD_SERVICE)).isKeyguardLocked();
-                see(Intent.ACTION_POWER_CONNECTED.equals(i.getAction()), used);
+                see(Intent.ACTION_POWER_CONNECTED.equals(i.getAction()), used, true);
             }
         };
         IntentFilter f = new IntentFilter(Intent.ACTION_POWER_CONNECTED); f.addAction(Intent.ACTION_POWER_DISCONNECTED);
@@ -51,18 +51,22 @@ public final class WatchService extends Service {
 
     @Override public int onStartCommand(Intent i, int flags, int id) {
         if (!active(this)) { stopSelf(); return START_NOT_STICKY; }
-        see(plugged(this), true); // after a restart: a change that was missed has no sure time
+        see(plugged(this), true, false); // after a restart: a change that was missed has no sure time
         return START_STICKY;
     }
 
     @Override public void onDestroy() { if (receiver != null) unregisterReceiver(receiver); super.onDestroy(); }
 
-    private void see(boolean on, boolean doubt) {
+    /** timed: it was seen to change just now. */
+    private void see(boolean on, boolean doubt, boolean timed) {
         SharedPreferences p = Store.prefs(this); if (!active(this)) return;
         List<Night.Entry> l = Night.read(p.getString("night", ""));
         Night.Entry e = Night.add(l, p.getBoolean("watch_base", true), System.currentTimeMillis(), on, doubt);
         if (e == null) return;
         p.edit().putString("night", Night.save(l)).commit();
+        if (p.getBoolean("always", false)) {
+            List<Predictor.Event> ev = Store.events(this); Night.log(ev, e, l.contains(e), timed); Store.save(this, ev); PowerWidget.redraw(this);
+        }
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(1, note());
     }
 
@@ -76,8 +80,8 @@ public final class WatchService extends Service {
         } catch (Exception e) { b = new Notification.Builder(this); }
         int n = Night.read(Store.prefs(this).getString("night", "")).size(); int keep = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent open = PendingIntent.getActivity(this, 5, new Intent(this, MainActivity.class), keep), wake = PendingIntent.getActivity(this, 6, new Intent(this, MainActivity.class).setAction("wake"), keep);
-        b.setSmallIcon(R.drawable.ic_fg).setContentTitle("عم راقب الكهربا من الشاحن").setContentText(n == 0 ? "ما تغيّر شي لهلأ" : "عدد التغييرات: " + n).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true);
-        b.addAction(new Notification.Action.Builder(null, "إيقاف وعرض النتيجة", wake).build());
+        b.setSmallIcon(R.drawable.ic_fg).setContentTitle(Store.prefs(this).getBoolean("always", false) ? "مراقبة دائمة للكهربا من الشاحن" : "عم راقب الكهربا من الشاحن").setContentText(n == 0 ? "ما تغيّر شي لهلأ" : "عدد التغييرات: " + n).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true);
+        b.addAction(new Notification.Action.Builder(null, Store.prefs(this).getBoolean("always", false) ? "إيقاف" : "إيقاف وعرض النتيجة", wake).build());
         return b.build();
     }
 }

@@ -12,13 +12,15 @@ import java.util.List;
  */
 final class Predictor {
     static final long MIN = 60000L, HOUR = 60 * MIN, DAY = 24 * HOUR, GAP = 36 * HOUR; // a longer stretch is a pause in the log
+    static final long LONG = 12 * HOUR; // so is one over this, until 2 of the last 5 of its kind were
     static final int CYCLE = 0, CLOCK = 1, MANUAL = 2, HOURS = 3;
 
     /**
      * CHANGE: it changed to this state at t. STILL: at t it was still in the state of the change before, so that stretch goes on.
+     * HOLE: an entry was deleted here, so nothing is learned from the stretch around it.
      * SEEN: at t it was in this state, and nobody knows since when. since is a guess, and no stretch is learned across it.
      */
-    static final int CHANGE = 0, STILL = 1, SEEN = 2;
+    static final int CHANGE = 0, STILL = 1, SEEN = 2, HOLE = 3;
 
     static final class Event {
         final long t, since; final boolean on; final int kind;
@@ -57,10 +59,19 @@ final class Predictor {
 
     private static boolean whole(Event a, Event b) { return a.kind == CHANGE && b.kind == CHANGE && a.on != b.on && b.t - a.t < GAP; }
 
+    /** The longest stretch of this state that is believed among the first n events: 12 hours, or more once such long ones come again. */
+    private static long limit(List<Event> ev, int n, boolean on) {
+        int seen = 0, over = 0;
+        for (int i = n - 2; i >= 0 && seen < 5; i--) if (ev.get(i).on == on && whole(ev.get(i), ev.get(i + 1))) { seen++; if (ev.get(i + 1).t - ev.get(i).t > LONG) over++; }
+        return over >= 2 ? GAP : LONG;
+    }
+
+    private static boolean fits(List<Event> ev, int i, long limit) { return whole(ev.get(i), ev.get(i + 1)) && ev.get(i + 1).t - ev.get(i).t <= limit; }
+
     /** The usual length of a state: the median of its last 5 whole stretches among the first n events. */
     static long usual(List<Event> ev, int n, boolean on) {
-        List<Long> v = new ArrayList<>();
-        for (int i = n - 2; i >= 0 && v.size() < 5; i--) if (ev.get(i).on == on && whole(ev.get(i), ev.get(i + 1))) v.add(ev.get(i + 1).t - ev.get(i).t);
+        List<Long> v = new ArrayList<>(); long limit = limit(ev, n, on);
+        for (int i = n - 2; i >= 0 && v.size() < 5; i--) if (ev.get(i).on == on && fits(ev, i, limit)) v.add(ev.get(i + 1).t - ev.get(i).t);
         return median(v);
     }
 
@@ -77,8 +88,8 @@ final class Predictor {
     }
 
     private long byHours(List<Event> ev, int n, long t, boolean on) {
-        List<long[]> d = new ArrayList<>(); List<Double> w = new ArrayList<>(); double all = 0;
-        for (int i = n - 2; i >= 0 && d.size() < 60; i--) if (ev.get(i).on == on && whole(ev.get(i), ev.get(i + 1))) {
+        List<long[]> d = new ArrayList<>(); List<Double> w = new ArrayList<>(); double all = 0; long limit = limit(ev, n, on);
+        for (int i = n - 2; i >= 0 && d.size() < 60; i--) if (ev.get(i).on == on && fits(ev, i, limit)) {
             long len = ev.get(i + 1).t - ev.get(i).t; double x = weight(ev.get(i).t, t); int at = 0; while (at < d.size() && d.get(at)[0] < len) at++;
             d.add(at, new long[]{len}); w.add(at, x); all += x;
         }
@@ -95,8 +106,8 @@ final class Predictor {
 
     /** The usual length by night (its middle between 22:00 and 6:00) or by day, of the last 5 days. */
     static long usual(List<Event> ev, boolean on, boolean night, java.util.TimeZone z) {
-        List<Long> v = new ArrayList<>(); int n = ev.size();
-        for (int i = n - 2; i >= 0 && ev.get(n - 1).t - ev.get(i).t < 5 * DAY; i--) if (ev.get(i).on == on && whole(ev.get(i), ev.get(i + 1))) {
+        List<Long> v = new ArrayList<>(); int n = ev.size(); long limit = limit(ev, n, on);
+        for (int i = n - 2; i >= 0 && ev.get(n - 1).t - ev.get(i).t < 5 * DAY; i--) if (ev.get(i).on == on && fits(ev, i, limit)) {
             long mid = (ev.get(i).t + ev.get(i + 1).t) / 2; long h = ((mid + z.getOffset(mid)) % DAY) / HOUR;
             if ((h >= 22 || h < 6) == night) v.add(ev.get(i + 1).t - ev.get(i).t);
         }
@@ -109,7 +120,7 @@ final class Predictor {
         for (int d = 1; d <= 7 && v.size() < 5; d++) {
             long s = t - d * DAY;
             if (ev.get(0).t > s + HOUR) break;
-            for (int i = 0; i < n; i++) { Event e = ev.get(i); if (e.kind == CHANGE && e.on != on && e.t > s + 10 * MIN) { if (e.t <= s + DAY) v.add(e.t + d * DAY); break; } }
+            for (int i = 0; i < n; i++) { Event e = ev.get(i); if (e.kind == HOLE && e.t > s) break; if (e.kind == CHANGE && e.on != on && e.t > s + 10 * MIN) { if (e.t <= s + DAY) v.add(e.t + d * DAY); break; } }
         }
         return v.size() >= 2 ? median(v) : -1;
     }
@@ -125,7 +136,7 @@ final class Predictor {
         List<Long> v = new ArrayList<>();
         for (int i = ev.size() - 1; i >= 2 && v.size() < 16; i--) {
             Event a = ev.get(i - 1), b = ev.get(i);
-            if (!whole(a, b)) continue;
+            if (!fits(ev, i - 1, limit(ev, ev.size(), a.on))) continue;
             long g = method == CLOCK ? byClock(ev, i, a.t, a.on) : method == HOURS ? byHours(ev, i, a.t, a.on) : byCycle(ev, i, a.t, a.on);
             v.add(g > 0 ? Math.abs(g - b.t) : -1L);
         }
@@ -192,7 +203,7 @@ final class Predictor {
             Forecast f = forecast(ev, now);
             if (now - last.t < 20 * MIN || !f.assumed && !f.stale) return SAME;
         } else if (last != null && last.kind == CHANGE && now - last.t < 3 * MIN) {
-            ev.remove(last); ch.remove(last);
+            ev.remove(last); trim(ev); ch = changes(ev);
             if (!ch.isEmpty() && ch.get(ch.size() - 1).on == on) return CORRECTED;
         }
         put(ev, new Event(now, on));
@@ -220,19 +231,41 @@ final class Predictor {
     static void insert(List<Event> ev, long t, boolean on) { insert(ev, new Event(t, on)); }
 
     static void insert(List<Event> ev, Event e) {
-        long t = e.t;
+        long t = e.t; fill(ev, t);
         for (int i = ev.size() - 1; i >= 0; i--) if (Math.abs(ev.get(i).t - t) < MIN) ev.remove(i);
         int i = 0; while (i < ev.size() && ev.get(i).t < t) i++;
         ev.add(i, e);
     }
 
+    /** Deletes the entry at t. Between 2 others it leaves a hole, so that the stretches around it do not become one long false one. */
+    static void delete(List<Event> ev, long t) {
+        for (int i = 0; i < ev.size(); i++) if (ev.get(i).t == t && ev.get(i).kind != HOLE) {
+            Event e = ev.get(i); if (e.kind == STILL) ev.remove(i); else ev.set(i, new Event(t, e.on, HOLE, t));
+            trim(ev); return;
+        }
+    }
+
+    /** A hole at either end of the log says nothing. */
+    private static void trim(List<Event> ev) {
+        while (!ev.isEmpty() && ev.get(0).kind == HOLE) ev.remove(0);
+        while (!ev.isEmpty() && ev.get(ev.size() - 1).kind == HOLE) ev.remove(ev.size() - 1);
+    }
+
+    /** An entry typed in at t fills the holes between its neighbors. */
+    private static void fill(List<Event> ev, long t) {
+        long a = Long.MIN_VALUE, b = Long.MAX_VALUE;
+        for (Event e : ev) if (e.kind != HOLE) { if (e.t <= t) a = Math.max(a, e.t); else b = Math.min(b, e.t); }
+        for (int i = ev.size() - 1; i >= 0; i--) if (ev.get(i).kind == HOLE && ev.get(i).t > a && ev.get(i).t < b) ev.remove(i);
+    }
+
     /** Moves an entry to its right time, between its neighbors. A state seen by chance becomes a change with a time. Returns false if it does not fit. */
     static boolean move(List<Event> ev, long from, long to, long now) {
-        for (int i = 0; i < ev.size(); i++) if (ev.get(i).t == from) {
-            if (to > now || i > 0 && to <= ev.get(i - 1).t || i + 1 < ev.size() && to >= ev.get(i + 1).t) return false;
-            ev.set(i, new Event(to, ev.get(i).on)); return true;
-        }
-        return false;
+        Event it = null, before = null, after = null;
+        for (Event e : ev) if (e.kind != HOLE) { if (e.t == from) it = e; else if (it == null) before = e; else if (after == null) after = e; }
+        if (it == null || to > now || before != null && to <= before.t || after != null && to >= after.t) return false;
+        // a hole stays on its side of the entry
+        for (int i = 0; i < ev.size(); i++) { Event e = ev.get(i); if (e.kind == HOLE && (e.t < from) != (e.t < to)) { long t = e.t < from ? (before == null ? to - 1 : (before.t + to) / 2) : (after == null ? to + 1 : (after.t + to) / 2); ev.set(i, new Event(t, e.on, HOLE, t)); } }
+        ev.set(ev.indexOf(it), new Event(to, it.on)); return true;
     }
 
     static String save(List<Event> ev) { StringBuilder b = new StringBuilder(); for (Event e : ev) { b.append(e.t).append(e.on ? ",1" : ",0"); if (e.kind != CHANGE) b.append(',').append(e.kind).append(',').append(e.since); b.append(';'); } return b.toString(); }

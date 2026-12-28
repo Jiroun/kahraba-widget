@@ -12,7 +12,7 @@ import java.util.zip.CRC32;
 /**
  * The log as a line of plain text, to send in any chat or keep in a file:
  * KAHRABA1;n=name;h=on,off half hours;t=first minute;e=minutes since the change before, then N (on) or F (off), ...;c=check;END
- * With states of which nobody knows the start (S on, Z off) it is KAHRABA2, which apps before 1.3 do not read. STILL marks stay at home.
+ * With states of which nobody knows the start (S on, Z off) it is KAHRABA2, which apps before 1.3 do not read. A hole goes as such a state too. STILL marks stay at home.
  * Numbers are in base 36. Pure Java, tested without a phone.
  */
 final class Share {
@@ -24,7 +24,7 @@ final class Share {
 
     static String write(Data d) {
         StringBuilder e = new StringBuilder(); List<Predictor.Event> ev = Predictor.changes(d.events); boolean two = false; long first = ev.isEmpty() ? 0 : ev.get(0).t / Predictor.MIN, last = first;
-        for (Predictor.Event x : ev) { long m = x.t / Predictor.MIN; e.append(Long.toString(m - last, 36)).append(x.kind == Predictor.SEEN ? (x.on ? 'S' : 'Z') : x.on ? 'N' : 'F'); two |= x.kind == Predictor.SEEN; last = m; }
+        for (Predictor.Event x : ev) { long m = x.t / Predictor.MIN; e.append(Long.toString(m - last, 36)).append(x.kind != Predictor.CHANGE ? (x.on ? 'S' : 'Z') : x.on ? 'N' : 'F'); two |= x.kind != Predictor.CHANGE; last = m; }
         String name; try { name = URLEncoder.encode(d.name, "UTF-8"); } catch (UnsupportedEncodingException x) { throw new IllegalStateException(x); }
         String body = (two ? "KAHRABA2" : "KAHRABA1") + ";n=" + name + ";h=" + d.on + "," + d.off + ";t=" + Long.toString(first, 36) + ";e=" + e;
         return body + ";c=" + check(body) + ";END";
